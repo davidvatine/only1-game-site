@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Only 1% Will Make It: a gift</title>
+<meta name="description" content="A gift is waiting for you in the game Only 1% Will Make It.">
+<meta property="og:title" content="Only 1% Will Make It: a gift for you">
+<meta property="og:image" content="https://davidvatine.github.io/only1-game-site/icon.png">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="gift-page">
+<header>
+  <a class="brand" href="./"><img src="icon.png" alt="" width="44" height="44"><span id="brand">Only 1% Will Make It</span></a>
+</header>
+<main>
+  <div class="gift-card">
+    <img class="gift-img" id="pic" src="art/gift.webp" alt="" width="150" height="150">
+    <h1 id="title"></h1>
+    <p class="from" id="from"></p>
+    <div class="bits" id="bits"></div>
+    <p id="line"></p>
+    <a class="big-btn" id="open" hidden></a>
+    <form id="ask" hidden>
+      <label class="field"><span id="askLabel"></span><input class="code" id="code" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+      <button class="big-btn" id="askGo" type="submit"></button>
+    </form>
+  </div>
+  <p class="muted" id="how"></p>
+  <p id="stores" hidden></p>
+  <p class="muted" id="soon" hidden></p>
+</main>
+<footer>&copy; 2026 David Vatine Ltd</footer>
+<script>
+// The page of a creator's gift: shows what the gift holds and opens the game with its code.
+// The game takes the gift from the server by itself (once for each player).
+const API = "https://vddnhjbdzvljqrwmwwac.supabase.co/rest/v1/rpc/", KEY = "sb_publishable_JhLP5mIgRQzl3GEZUXhTXQ_KvqZhBEZ";
+// The store pages. Empty until the game is in the stores: then the two buttons show.
+const STORES = { ios: "", android: "" };
+const he = (navigator.language || "").toLowerCase().startsWith("he");
+const T = he ? {
+  brand: "רק 1% יצליחו", title: "מתנה בשבילך!", from: (n) => `מתנה מאת ${n}`, open: "לקבל את המתנה במשחק",
+  how: "לוחצים על הכפתור, המשחק נפתח והמתנה אצלך. כל מתנה פעם אחת לכל שחקן.",
+  none: "עוד אין לך את המשחק? מורידים, פותחים פעם אחת, וחוזרים לקישור הזה.", soon: "המשחק עולה לחנויות ממש בקרוב.",
+  wait: "בודקים את המתנה...", unknown: "לא מצאנו מתנה עם הקוד הזה.", ended: "המתנה הזאת כבר נגמרה.", full: "המתנה הזאת חולקה כולה.",
+  offline: "אין חיבור כרגע. אפשר לנסות שוב.", ask: "יש לך קוד מתנה?", askGo: "להמשיך",
+  coins: "מטבעות", slow: "האטה", radar: "רדאר", shield: "מגן", packs: "מעטפות מדבקות", hours: "שעות חיים ללא הגבלה",
+} : {
+  brand: "Only 1% Will Make It", title: "A gift for you!", from: (n) => `A gift from ${n}`, open: "Get the gift in the game",
+  how: "Tap the button, the game opens and the gift is yours. Each gift once for each player.",
+  none: "Don't have the game yet? Download it, open it once, and come back to this link.", soon: "The game is coming to the stores very soon.",
+  wait: "Checking the gift...", unknown: "No gift was found with this code.", ended: "This gift has ended.", full: "This gift has all been given out.",
+  offline: "No connection right now. Please try again.", ask: "Have a gift code?", askGo: "Continue",
+  coins: "coins", slow: "Slow ride", radar: "Radar", shield: "Shield", packs: "sticker packs", hours: "hours of unlimited lives",
+};
+const $ = (id) => document.getElementById(id);
+if (he) { document.documentElement.lang = "he"; document.documentElement.dir = "rtl"; }
+$("brand").textContent = T.brand; $("title").textContent = T.title; $("askLabel").textContent = T.ask; $("askGo").textContent = T.askGo;
+const clean = (raw) => { const c = (raw || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase(); return c.length >= 3 && c.length <= 16 ? c : null; };
+const code = clean(new URLSearchParams(location.search).get("c"));
+
+function bit(img, text) {
+  const el = document.createElement("span"), pic = document.createElement("img"), b = document.createElement("b");
+  el.className = "bit"; pic.src = `art/${img}.webp`; pic.alt = ""; b.textContent = text; el.append(pic, b);
+  return el;
+}
+function stores() {
+  const links = [["ios", "App Store"], ["android", "Google Play"]].filter(([k]) => STORES[k]);
+  if (!links.length) { $("soon").textContent = `${T.none} ${T.soon}`; $("soon").hidden = false; return; }
+  $("stores").replaceChildren(document.createTextNode(T.none), document.createElement("br"), ...links.map(([k, name]) => { const a = document.createElement("a"); a.className = "soft-btn"; a.href = STORES[k]; a.textContent = name; a.style.margin = "8px 4px 0"; return a; }));
+  $("stores").hidden = false;
+}
+function askForCode(line) {
+  $("line").textContent = line || "";
+  $("ask").hidden = false;
+  $("ask").onsubmit = (e) => { e.preventDefault(); const c = clean($("code").value); if (c) location.search = `?c=${c}`; };
+}
+async function show() {
+  if (!code) { askForCode(""); stores(); return; }
+  $("line").textContent = T.wait;
+  let r = null;
+  try {
+    const res = await fetch(`${API}g_gift_peek`, { method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, body: JSON.stringify({ p_code: code }) });
+    r = res.ok ? await res.json() : null;
+  } catch { r = null; }
+  if (!r) { $("line").textContent = T.offline; return; }
+  if (!r.ok) { $("pic").style.animation = "none"; askForCode(T[r.why] || T.unknown); return; }
+  const g = r.gift;
+  $("from").textContent = g.from ? T.from(g.from) : "";
+  $("bits").replaceChildren(...[
+    g.coins ? bit("coin", `${g.coins} ${T.coins}`) : null, g.slow ? bit("boost-slow", `${T.slow} ×${g.slow}`) : null,
+    g.radar ? bit("boost-radar", `${T.radar} ×${g.radar}`) : null, g.shield ? bit("boost-shield", `${T.shield} ×${g.shield}`) : null,
+    g.packs ? bit("pack", `${g.packs} ${T.packs}`) : null, g.hours ? bit("heart-inf", `${g.hours} ${T.hours}`) : null].filter(Boolean));
+  $("line").textContent = "";
+  $("open").textContent = T.open; $("open").href = `only1://gift?c=${g.code}`; $("open").hidden = false;
+  $("how").textContent = T.how;
+  stores();
+}
+show();
+</script>
+</body>
+</html>

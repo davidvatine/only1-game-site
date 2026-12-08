@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>רק 1% יצליחו: ניהול מתנות</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="admin">
+<header>
+  <a class="brand" href="./"><img src="icon.png" alt="" width="44" height="44"><span>רק 1% יצליחו</span></a>
+  <button class="soft-btn" id="out" hidden>יציאה</button>
+</header>
+<main>
+  <h1>המתנות שלי</h1>
+
+  <!-- The owner's page of the creators' gifts. Nothing here works without the password: the server checks it
+       on every call (supabase/migrations/20261208100000_gifts.sql). -->
+  <form class="panel" id="login" hidden>
+    <h2 id="loginTitle"></h2>
+    <p class="muted" id="loginSub"></p>
+    <label class="field">סיסמה<input id="pass" type="password" autocomplete="current-password" minlength="8" maxlength="100" required></label>
+    <label class="field" id="pass2Row" hidden>שוב, כדי לוודא<input id="pass2" type="password" autocomplete="new-password" minlength="8" maxlength="100"></label>
+    <label class="muted"><input id="stay" type="checkbox" checked> להישאר מחובר במכשיר הזה</label>
+    <p class="err" id="loginErr"></p>
+    <button class="big-btn" type="submit" id="loginGo"></button>
+  </form>
+
+  <div id="app" hidden>
+    <p><button class="big-btn" id="add" type="button">מתנה חדשה</button></p>
+
+    <form class="panel" id="form" hidden>
+      <h2 id="formTitle">מתנה חדשה</h2>
+      <div class="grid2">
+        <label class="field">הקוד<small>אותיות באנגלית ומספרים</small><input class="code" id="f_code" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="NOA" required></label>
+        <label class="field">ממי המתנה<small>כך יופיע לשחקן</small><input id="f_from" maxlength="40" placeholder="נועה" required></label>
+      </div>
+      <h2>מה מקבלים</h2>
+      <div class="grid2">
+        <label class="field">מטבעות<input id="f_coins" type="number" inputmode="numeric" min="0" max="100000" placeholder="0"></label>
+        <label class="field">מעטפות מדבקות<input id="f_packs" type="number" inputmode="numeric" min="0" max="20" placeholder="0"></label>
+        <label class="field">האטה<input id="f_slow" type="number" inputmode="numeric" min="0" max="50" placeholder="0"></label>
+        <label class="field">רדאר<input id="f_radar" type="number" inputmode="numeric" min="0" max="50" placeholder="0"></label>
+        <label class="field">מגן<input id="f_shield" type="number" inputmode="numeric" min="0" max="50" placeholder="0"></label>
+        <label class="field">שעות חיים ללא הגבלה<input id="f_hours" type="number" inputmode="numeric" min="0" max="72" placeholder="0"></label>
+      </div>
+      <h2>הגבלות (לא חובה)</h2>
+      <div class="grid2">
+        <label class="field">לכמה שחקנים<small>ריק = בלי הגבלה</small><input id="f_max" type="number" inputmode="numeric" min="1" placeholder="בלי הגבלה"></label>
+        <label class="field">עד איזה יום<small>ריק = בלי תאריך סיום</small><input id="f_ends" type="date"></label>
+      </div>
+      <p class="err" id="formErr"></p>
+      <p><button class="big-btn" type="submit">לשמור</button></p>
+      <p><button class="soft-btn" type="button" id="cancel">ביטול</button></p>
+    </form>
+
+    <p class="muted" id="empty" hidden>עוד אין מתנות. לוחצים על "מתנה חדשה".</p>
+    <div id="list"></div>
+  </div>
+</main>
+<footer>&copy; 2026 David Vatine Ltd</footer>
+<script>
+const API = "https://vddnhjbdzvljqrwmwwac.supabase.co/rest/v1/rpc/", KEY = "sb_publishable_JhLP5mIgRQzl3GEZUXhTXQ_KvqZhBEZ";
+const PAGE = new URL("gift.html", location.href).href.split("?")[0];
+const SAVED = "only1_gifts_pass";
+const $ = (id) => document.getElementById(id);
+const WHY = {
+  wrong: "הסיסמה לא נכונה.", locked: "יותר מדי ניסיונות. אפשר לנסות שוב בעוד רבע שעה.", unset: "עוד לא נבחרה סיסמה.",
+  already: "כבר נבחרה סיסמה.", closed: "הזמן לבחירת סיסמה עבר. צריך לפתוח אותו מחדש.", short: "הסיסמה קצרה מדי: לפחות 8 תווים.",
+  bad_code: "הקוד צריך להיות 3 עד 16 אותיות באנגלית או מספרים.", bad_name: "חסר ממי המתנה.", too_big: "אחד המספרים גדול מדי.",
+  empty: "המתנה ריקה: צריך לבחור מה מקבלים.", bad_max: "מספר השחקנים לא תקין.", bad_value: "אחד השדות לא תקין.", offline: "אין חיבור כרגע. אפשר לנסות שוב.",
+};
+let pass = sessionStorage.getItem(SAVED) || localStorage.getItem(SAVED) || "", gifts = [], editing = null;
+
+async function rpc(name, body) {
+  try {
+    const res = await fetch(API + name, { method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return res.ok ? await res.json() : null;
+  } catch { return null; }
+}
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const btn = (text, cls, tap) => { const b = el("button", cls, text); b.type = "button"; b.onclick = tap; return b; };
+const num = (id) => Math.max(0, Math.floor(Number($(id).value) || 0));
+const day = (iso) => new Date(iso).toLocaleDateString("he-IL", { day: "numeric", month: "numeric", year: "numeric" });
+
+function bits(g) {
+  const box = el("div", "bits");
+  const add = (img, text) => { const b = el("span", "bit"), pic = el("img"); pic.src = `art/${img}.webp`; pic.alt = ""; b.append(pic, el("b", "", text)); box.append(b); };
+  if (g.coins) add("coin", `${g.coins}`);
+  if (g.slow) add("boost-slow", `×${g.slow}`);
+  if (g.radar) add("boost-radar", `×${g.radar}`);
+  if (g.shield) add("boost-shield", `×${g.shield}`);
+  if (g.packs) add("pack", `×${g.packs}`);
+  if (g.hours) add("heart-inf", `${g.hours} שע׳`);
+  return box;
+}
+
+function paint() {
+  $("empty").hidden = gifts.length > 0;
+  $("list").replaceChildren(...gifts.map((g) => {
+    const link = `${PAGE}?c=${g.code}`;
+    const state = g.state === "open" ? ["פעילה", "chip"] : !g.active ? ["כבויה", "chip off"] : g.state === "full" ? ["חולקה כולה", "chip end"] : ["נגמרה", "chip end"];
+    const card = el("div", "panel"), top = el("div", "g-row");
+    top.append(el("span", "g-code", g.code), el("span", state[1], state[0]));
+    const took = g.max ? `קיבלו: ${g.claims} מתוך ${g.max}` : `קיבלו: ${g.claims}`;
+    const info = el("p", "muted", `מאת ${g.from} · ${took}${g.ends ? ` · עד ${day(g.ends)}` : ""}`);
+    const acts = el("div", "acts");
+    const copy = btn("העתקת קישור", "soft-btn", async () => {
+      try { await navigator.clipboard.writeText(link); copy.textContent = "הועתק"; } catch { prompt("הקישור:", link); }
+      setTimeout(() => { copy.textContent = "העתקת קישור"; }, 1600);
+    });
+    acts.append(copy);
+    if (navigator.share) acts.append(btn("שיתוף", "soft-btn", () => { navigator.share({ url: link }).catch(() => {}); }));
+    acts.append(btn("עריכה", "soft-btn", () => openForm(g)));
+    acts.append(btn(g.active ? "לכבות" : "להדליק", "soft-btn", async () => { const r = await rpc("ga_active", { p_pass: pass, p_code: g.code, p_active: !g.active }); if (r && r.ok) load(); else fail(r); }));
+    if (g.claims === 0) {
+      let sure = false;
+      const del = btn("מחיקה", "soft-btn danger", async () => {
+        if (!sure) { sure = true; del.textContent = "למחוק? לוחצים שוב"; return; }
+        const r = await rpc("ga_delete", { p_pass: pass, p_code: g.code }); if (r && r.ok) load(); else fail(r);
+      });
+      acts.append(del);
+    }
+    card.append(top, bits(g), info, acts);
+    return card;
+  }));
+}
+
+function fail(r) { if (r && (r.why === "wrong" || r.why === "locked")) logout(WHY[r.why]); else alert(WHY[(r && r.why) || "offline"] || WHY.offline); }
+
+function openForm(g) {
+  editing = g ? g.code : null;
+  $("formTitle").textContent = g ? `עריכת המתנה ${g.code}` : "מתנה חדשה";
+  $("f_code").value = g ? g.code : ""; $("f_code").readOnly = !!g;
+  $("f_from").value = g ? g.from : "";
+  for (const k of ["coins", "packs", "slow", "radar", "shield", "hours"]) $(`f_${k}`).value = g && g[k] ? g[k] : "";
+  $("f_max").value = g && g.max ? g.max : "";
+  $("f_ends").value = g && g.ends ? new Date(new Date(g.ends).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10) : "";
+  $("formErr").textContent = "";
+  $("form").hidden = false; $("add").hidden = true;
+  $("form").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function closeForm() { $("form").hidden = true; $("add").hidden = false; editing = null; }
+
+$("add").onclick = () => openForm(null);
+$("cancel").onclick = closeForm;
+$("f_code").oninput = () => { $("f_code").value = $("f_code").value.replace(/[^A-Za-z0-9]/g, "").toUpperCase(); };
+$("form").onsubmit = async (e) => {
+  e.preventDefault();
+  const code = $("f_code").value.trim().toUpperCase();
+  if (!editing && gifts.some((g) => g.code === code)) { $("formErr").textContent = "כבר יש מתנה עם הקוד הזה. אפשר לערוך אותה ברשימה."; return; }
+  const was = editing ? gifts.find((g) => g.code === editing) : null;
+  const gift = {
+    code, from: $("f_from").value.trim(), coins: num("f_coins"), packs: num("f_packs"), slow: num("f_slow"), radar: num("f_radar"),
+    shield: num("f_shield"), hours: num("f_hours"), max: num("f_max") || null,
+    // Until the end of that day, by the clock of this device.
+    ends: $("f_ends").value ? new Date(`${$("f_ends").value}T23:59:59`).toISOString() : null,
+    active: was ? was.active : true,
+  };
+  const r = await rpc("ga_save", { p_pass: pass, p_gift: gift });
+  if (!r || !r.ok) { if (r && (r.why === "wrong" || r.why === "locked")) logout(WHY[r.why]); else $("formErr").textContent = WHY[(r && r.why) || "offline"] || WHY.offline; return; }
+  closeForm();
+  load();
+};
+
+async function load() {
+  const r = await rpc("ga_list", { p_pass: pass });
+  if (!r || !r.ok) { logout(r ? WHY[r.why] : WHY.offline); return; }
+  gifts = r.gifts || [];
+  $("login").hidden = true; $("app").hidden = false; $("out").hidden = false;
+  paint();
+}
+
+async function showLogin(err) {
+  $("app").hidden = true; $("out").hidden = true;
+  const st = await rpc("ga_state", {});
+  const first = !!st && !st.set;
+  $("loginTitle").textContent = first ? "בוחרים סיסמה" : "כניסה";
+  $("loginSub").textContent = !st ? WHY.offline : first ? (st.open ? "פעם אחת בלבד: בוחרים סיסמה של 8 תווים לפחות. רק מי שיודע אותה יכול להגדיר מתנות." : WHY.closed) : "מקלידים את הסיסמה שבחרת.";
+  $("pass").autocomplete = first ? "new-password" : "current-password";
+  $("pass2Row").hidden = !first;
+  $("loginGo").textContent = first ? "לשמור סיסמה" : "להיכנס";
+  $("loginErr").textContent = err || "";
+  $("login").hidden = false;
+  $("login").onsubmit = async (e) => {
+    e.preventDefault();
+    const p = $("pass").value;
+    if (first) {
+      if (p !== $("pass2").value) { $("loginErr").textContent = "שתי הסיסמאות לא זהות."; return; }
+      const r = await rpc("ga_setup", { p_pass: p });
+      if (!r || !r.ok) { $("loginErr").textContent = WHY[(r && r.why) || "offline"] || WHY.offline; if (r && r.why === "already") showLogin(""); return; }
+    }
+    pass = p;
+    sessionStorage.setItem(SAVED, p);
+    if ($("stay").checked) localStorage.setItem(SAVED, p); else localStorage.removeItem(SAVED);
+    $("pass").value = ""; $("pass2").value = "";
+    load();
+  };
+}
+function logout(err) { pass = ""; sessionStorage.removeItem(SAVED); localStorage.removeItem(SAVED); showLogin(err || ""); }
+$("out").onclick = () => logout("");
+
+if (pass) load(); else showLogin("");
+</script>
+</body>
+</html>
