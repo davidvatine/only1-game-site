@@ -111,10 +111,13 @@
     </section>
 
     <section class="panel">
-      <div class="st-title"><h2>שלבים</h2><span class="muted">איפה נתקעים: שלב עם אחוז הצלחה נמוך או הרבה יציאות באמצע</span></div>
-      <h3>עד איזה שלב הגיעו</h3>
-      <div class="st-chart low" id="reach"></div>
-      <h3>שלב אחרי שלב</h3>
+      <div class="st-title"><h2>שלבים: כמה רחוק מגיעים ואיפה נתקעים</h2></div>
+      <div class="st-tiles three" id="lvlTiles"></div>
+      <h3>כמה שחקנים הגיעו עד כל נקודה</h3>
+      <p class="muted">מכל השחקנים עד היום. כל שורה אומרת כמה הגיעו לפחות עד שם. הירידה משורה לשורה היא מי שעצר בדרך.</p>
+      <div id="reach"></div>
+      <h3>שלב אחרי שלב, בתקופה שנבחרה</h3>
+      <p class="muted">"הצליחו" = אחוז הנסיעות שנגמרו בכוכב אחד לפחות. "מדויק" = 3 כוכבים. "ניסיונות לשחקן" גבוה = שלב שחוזרים עליו הרבה.</p>
       <div class="st-scroll"><table class="st-table" id="levels"></table></div>
     </section>
 
@@ -128,7 +131,7 @@
         <div class="st-title"><h2>חנות ורכישות</h2></div>
         <div class="st-tiles three" id="shopTiles"></div>
         <div id="shopItems"></div>
-        <p class="muted">ההכנסה כאן היא הערכה לפי המחירון בשקלים, לפני העמלה של החנות. הסכום המדויק מופיע בחנויות.</p>
+        <p class="muted">"שווי הרכישות" הוא סכום המחירים של מה שנקנה בתוך המשחק, לפני העמלה של החנות. הוא לא כולל הכנסה מפרסומות (היא מופיעה ב-AdMob). רכישת ניסיון של בודק מהחנות נראית כאן כמו רכישה רגילה, ולכן הסכום שקובע הוא זה שמופיע ב-App Store Connect וב-Google Play.</p>
       </section>
     </div>
 
@@ -169,6 +172,9 @@ const PLAT = { ios: "App Store", android: "Google Play" };
 // The version a build belongs to: the newest line that the build reaches.
 const VERSIONS = [[13, "1.0.1"], [1, "1.0"]];
 const PRODUCTS = [["300 מטבעות", 3.9], ["1,000 מטבעות", 11.9], ["1,850 מטבעות", 19.9], ["4,100 מטבעות", 39.9], ["9,100 מטבעות", 79.9], ["חבילת פתיחה", 7.9], ["חבילת כיף", 27.9], ["חבילת מגה", 59.9], ["בלי פרסומות", 14.9], ["קופת החיסכון", 11.9]];
+// The worlds in their order, eight levels each (src/data/levels.ts).
+const WORLDS = ["העיר", "הטבע", "ההרפתקה", "הבית", "הלונה פארק", "החווה", "הג׳ונגל", "הקרח", "החלל"], WORLD_SIZE = 8;
+const worldOf = (lvl) => { const i = Math.min(WORLDS.length - 1, Math.floor((lvl - 1) / WORLD_SIZE)); return [WORLDS[i], i]; };
 const STEPS = { open: "פתחו את המשחק", home_go: "לחצו על מתחילים", age: "ענו על שאלת הגיל", ride_start: "התחילו נסיעה", ride_end: "סיימו נסיעה", shop_open: "פתחו את החנות", ad_done: "צפו בפרסומת לפרס", buy_done: "קנו משהו" };
 const DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 const LANGS = { he: "עברית", en: "אנגלית", "?": "לא ידוע" };
@@ -321,7 +327,7 @@ function paint() {
   // Coming back.
   const bk = d.back, back = (k, name) => (bk[`n${k}`] > 0
     ? tile(name, `${pct(bk[`b${k}`], bk[`n${k}`])}%`, `${nf(bk[`b${k}`])} מתוך ${nf(bk[`n${k}`])}`)
-    : Object.assign(tile(name, "עוד מוקדם", "אף שחקן עוד לא הגיע ליום הזה"), { className: "st-tile words" }));
+    : words(tile(name, "עוד מוקדם", "אף שחקן עוד לא הגיע ליום הזה")));
   $("backTiles").replaceChildren(back(1, "אחרי יום"), back(3, "אחרי 3 ימים"), back(7, "אחרי שבוע"));
   const cell = (c, k) => (!c[`r${k}`] ? "" : `${pct(c[`d${k}`], c.n)}% (${c[`d${k}`]})`);
   table($("cohorts"), ["התחילו ביום", "שחקנים", "אחרי יום", "אחרי 3 ימים", "אחרי שבוע"], d.cohorts.map((c) => [dayLong(c.d), nf(c.n), cell(c, 1), cell(c, 3), cell(c, 7)]), "עוד אין שחקנים חדשים בתקופה");
@@ -340,15 +346,22 @@ function paint() {
   const first = d.steps[0] ? d.steps[0].n : 0;
   bars($("steps"), d.steps.map((s) => ({ name: STEPS[s.k] || s.k, n: s.n })), { total: first, empty: "עוד אין נתונים" });
 
-  // Levels.
-  const maxLvl = Math.max(0, ...d.reach.map((r) => r.level)), reach = [];
-  for (let i = 0; i <= maxLvl; i++) { const r = d.reach.find((z) => z.level === i); reach.push({ n: r ? r.n : 0, label: i === 0 ? "0" : String(i), title: i === 0 ? "עוד לא עברו שלב" : `הגיעו עד שלב ${i}` }); }
-  timeChart($("reach"), reach, [{ key: "n", name: "שחקנים", color: C.one }]);
-  table($("levels"), ["שלב", "שחקנים", "ניסיונות", "עברו", "3 כוכבים", "נכשלו", "יצאו באמצע", "עזרים", "הזדמנות שנייה"],
-    d.levels.map((l) => {
-      const ended = l.passed + l.failed, rate = pct(l.passed, ended);
-      return [String(l.level), nf(l.players), nf(l.starts), ended ? { text: `${rate}%`, meter: rate, hard: ended >= 3 && rate < 50 } : "", ended ? `${pct(l.exact, ended)}%` : "", nf(l.failed), nf(l.quit), nf(l.boosts), nf(l.second)];
-    }), "עוד אין נסיעות בתקופה");
+  // Levels: how far players get (all of them, to this day), and how each level went in the period.
+  const total = t.players, passedAtLeast = (lvl) => d.reach.filter((r) => r.level >= lvl).reduce((a, r) => a + r.n, 0);
+  const far = Math.max(0, ...d.reach.map((r) => r.level));
+  let half = 0;
+  for (let i = 1; i <= far; i++) if (passedAtLeast(i) * 2 >= total) half = i;
+  const judged = d.levels.map((l) => ({ ...l, ended: l.passed + l.failed })).filter((l) => l.ended >= 3);
+  const hardest = judged.length ? judged.reduce((a, l) => (l.passed / l.ended < a.passed / a.ended ? l : a)) : null;
+  $("lvlTiles").replaceChildren(
+    far ? tile("הכי רחוק שמישהו הגיע", `שלב ${far}`, `בעולם: ${worldOf(far)[0]}`) : words(tile("הכי רחוק שמישהו הגיע", "עוד אין", "אף שלב עוד לא נעבר")),
+    half ? tile("חצי מהשחקנים עברו לפחות", `שלב ${half}`, `${nf(passedAtLeast(half))} מתוך ${nf(total)} שחקנים`) : words(tile("חצי מהשחקנים עברו לפחות", "עוד אין", "פחות מחצי עברו שלב")),
+    hardest ? tile("השלב הכי קשה בתקופה", `שלב ${hardest.level}`, `רק ${pct(hardest.passed, hardest.ended)}% מ-${nf(hardest.ended)} הנסיעות הצליחו`) : words(tile("השלב הכי קשה בתקופה", "מעט נתונים", "צריך לפחות 3 נסיעות בשלב")),
+  );
+  const rows = [{ name: "פתחו את המשחק", n: total }, { name: "עברו את השלב הראשון", n: passedAtLeast(1) }];
+  WORLDS.forEach((w, i) => { const end = (i + 1) * WORLD_SIZE; if (i === 0 || passedAtLeast(end - WORLD_SIZE) > 0) rows.push({ name: `סיימו את ${w} (שלב ${end})`, n: passedAtLeast(end) }); });
+  bars($("reach"), rows, { total, empty: "עוד אין שחקנים" });
+  levelTable($("levels"), d.levels);
 
   // Ads.
   const a = d.ads, asked = a.done + a.skip + a.none;
@@ -364,7 +377,7 @@ function paint() {
   $("shopTiles").replaceChildren(
     tile("פתחו את החנות", nf(s.openers), `${nf(s.opens)} פתיחות`),
     tile("רכישות", nf(s.done), `קונים: ${nf(s.buyers)} · ביטלו: ${nf(s.cancel)}${s.fail ? ` · נכשלו: ${nf(s.fail)}` : ""}`),
-    tile("הכנסה משוערת", `₪${income.toLocaleString("he-IL", { maximumFractionDigits: 0 })}`, `לחצו על מחיר: ${nf(s.taps)}`),
+    tile("שווי הרכישות לפי המחירון", `₪${income.toLocaleString("he-IL", { minimumFractionDigits: income % 1 ? 2 : 0, maximumFractionDigits: 2 })}`, s.done ? `${nf(s.done)} רכישות · בלי פרסומות` : `עוד אין רכישות · לחצו על מחיר: ${nf(s.taps)}`, "סכום המחירים בשקלים של מה שנקנה בתוך המשחק בתקופה"),
   );
   bars($("shopItems"), s.items.filter((x) => x.taps || x.done).map((x) => ({ name: (PRODUCTS[x.nth] || [`מוצר ${x.nth + 1}`])[0], n: x.taps, tip: [[(PRODUCTS[x.nth] || ["מוצר"])[0]], ["לחצו על המחיר", nf(x.taps)], ["קנו", nf(x.done)]] })), { empty: "עוד אף אחד לא לחץ על מחיר בתקופה" });
 
@@ -403,6 +416,29 @@ function table(node, heads, rows, empty) {
       } else td.textContent = c;
       tr.append(td);
     });
+    node.append(tr);
+  }
+}
+
+const words = (t) => { t.className = "st-tile words"; return t; };
+
+/** Level by level, under the name of its world, with a word that says how the level is doing. */
+function levelTable(node, levels) {
+  node.replaceChildren();
+  const heads = ["שלב", "שחקנים", "ניסיונות לשחקן", "הצליחו", "מדויק (3 כוכבים)", "מצב"];
+  if (!levels.length) { const tr = el("tr"), td = el("td", "muted", "עוד אין נסיעות בתקופה"); td.colSpan = heads.length; tr.append(td); node.append(tr); return; }
+  const head = el("tr"); heads.forEach((h) => head.append(el("th", "", h))); node.append(head);
+  let world = -1;
+  for (const l of levels) {
+    const [name, wi] = worldOf(l.level);
+    if (wi !== world) { world = wi; const tr = el("tr", "st-world"), td = el("td", "", `${name} · שלבים ${wi * WORLD_SIZE + 1} עד ${(wi + 1) * WORLD_SIZE}`); td.colSpan = heads.length; tr.append(td); node.append(tr); }
+    const ended = l.passed + l.failed, rate = pct(l.passed, ended);
+    const state = ended < 3 ? ["מעט נתונים", "off"] : rate < 50 ? ["נתקעים כאן", "bad"] : rate < 75 ? ["קשה", "end"] : rate < 95 ? ["מאתגר", ""] : ["קל", "easy"];
+    const tr = el("tr"), pass = el("td");
+    if (ended) { const m = el("span", `meter${rate < 50 && ended >= 3 ? " hard" : ""}`), f = el("i"); f.style.width = `${rate}%`; m.append(f); pass.append(m, el("span", "", `${rate}%`)); }
+    const st = el("td"); st.append(el("span", `chip ${state[1]}`, state[0]));
+    tr.append(el("td", "", String(l.level)), el("td", "", nf(l.players)), el("td", "", l.players ? (l.starts / l.players).toFixed(1) : ""), pass, el("td", "", ended ? `${pct(l.exact, ended)}%` : ""), st);
+    hover(tr, () => [[`שלב ${l.level} · ${name}`], ["שחקנים ששיחקו בו", nf(l.players)], ["נסיעות שהתחילו", nf(l.starts)], ["הצליחו", nf(l.passed)], ["מתוכן מדויק", nf(l.exact)], ["נכשלו", nf(l.failed)], ["יצאו באמצע", nf(l.quit)], ["נסיעות עם עזר", nf(l.boosts)], ["הזדמנות שנייה", nf(l.second)]]);
     node.append(tr);
   }
 }
