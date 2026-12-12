@@ -365,12 +365,20 @@ function paint() {
 
   // Ads.
   const a = d.ads, asked = a.done + a.skip + a.none;
+  // What the ads were worth, as Google told the game for every ad that was shown (version 1.0.2 and on).
+  const MONEY = { 0: "₪", 1: "$", 2: "€", 3: "£" }, paid = a.paid || [], byMoney = {};
+  for (const x of paid) byMoney[x.money] = (byMoney[x.money] || 0) + x.micros / 1e6;
+  const sum = (v) => (v > 0 && v < 1 ? v.toFixed(3) : v.toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  const sums = Object.keys(byMoney).map((m) => `${MONEY[m] || ""}${sum(byMoney[m])}${MONEY[m] ? "" : " במטבע אחר"}`);
+  const shown = paid.reduce((n, x) => n + x.n, 0), prize = paid.filter((x) => x.kind === 0).reduce((n, x) => n + x.n, 0);
   $("adTiles").replaceChildren(
+    shown ? tile("הכנסה מפרסומות", sums.join(" + "), `${nf(shown)} פרסומות שגוגל שילמה עליהן · ${nf(prize)} פרס, ${nf(shown - prize)} בין שלבים`, "הסכום שגוגל מסרה למשחק על כל פרסומת שהוצגה. זו ההערכה שלה, כמו ב-AdMob")
+      : words(tile("הכנסה מפרסומות", "עוד אין", "נספר מגרסה 1.0.2 והלאה")),
     tile("פרסומות בשביל פרס", nf(a.done), a.skip ? `נסגרו באמצע: ${nf(a.skip)}` : "נצפו עד הסוף"),
     tile("פרסומות בין שלבים", nf(a.inter), `שחקנים שראו פרסומת: ${nf(a.watchers)}`),
     tile("ביקשו ולא הייתה פרסומת", nf(a.none), asked ? `${pct(a.none, asked)}% מהבקשות לפרס` : ""),
   );
-  $("adNote").textContent = a.none > 0 ? "\"לא הייתה פרסומת\" קורה כשגוגל לא שולחת פרסומת. כל עוד המשחק מחכה לאישור של גוגל פרסומות, זה צפוי." : "";
+  $("adNote").textContent = (shown ? "ההכנסה היא ההערכה של גוגל לכל פרסומת שהוצגה, מגרסה 1.0.2 והלאה. הסכום הסופי לתשלום מופיע ב-AdMob. " : "") + (a.none > 0 ? "\"לא הייתה פרסומת\" קורה כשגוגל לא שולחת פרסומת. כל עוד המשחק מחכה לאישור של גוגל פרסומות, זה צפוי." : "");
 
   // Shop.
   const s = d.shop, income = s.items.reduce((sum, x) => sum + x.done * ((PRODUCTS[x.nth] || [0, 0])[1]), 0);
