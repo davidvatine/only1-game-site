@@ -41,10 +41,16 @@
     <div class="st-filters" id="filters">
       <div class="seg" id="range" role="group" aria-label="תקופה">
         <button type="button" data-d="1">היום</button>
+        <button type="button" data-d="-1">אתמול</button>
         <button type="button" data-d="7">7 ימים</button>
         <button type="button" data-d="14">14 ימים</button>
         <button type="button" data-d="30">30 ימים</button>
         <button type="button" data-d="0">מההשקה</button>
+        <button type="button" data-d="-2">טווח תאריכים</button>
+      </div>
+      <div class="st-dates" id="dates" hidden>
+        <label>מ-<input type="date" id="dFrom" min="2026-12-10"></label>
+        <label>עד<input type="date" id="dTo" min="2026-12-10"></label>
       </div>
       <select id="plat" aria-label="חנות">
         <option value="">שתי החנויות</option>
@@ -57,6 +63,20 @@
     </div>
 
     <div class="st-tiles" id="tiles"></div>
+
+    <div class="st-two">
+      <section class="panel">
+        <div class="st-title"><h2>פרסומות</h2></div>
+        <div class="st-tiles three" id="adTiles"></div>
+        <p class="muted" id="adNote"></p>
+      </section>
+      <section class="panel">
+        <div class="st-title"><h2>חנות ורכישות</h2></div>
+        <div class="st-tiles three" id="shopTiles"></div>
+        <div id="shopItems"></div>
+        <p class="muted">"שווי הרכישות" הוא סכום המחירים של מה שנקנה בתוך המשחק, לפני העמלה של החנות. הוא לא כולל הכנסה מפרסומות (היא מופיעה ב-AdMob). רכישת ניסיון של בודק מהחנות נראית כאן כמו רכישה רגילה, ולכן הסכום שקובע הוא זה שמופיע ב-App Store Connect וב-Google Play.</p>
+      </section>
+    </div>
 
     <section class="panel">
       <div class="st-title"><h2>לאורך התקופה</h2>
@@ -121,19 +141,6 @@
       <div class="st-scroll"><table class="st-table" id="levels"></table></div>
     </section>
 
-    <div class="st-two">
-      <section class="panel">
-        <div class="st-title"><h2>פרסומות</h2></div>
-        <div class="st-tiles three" id="adTiles"></div>
-        <p class="muted" id="adNote"></p>
-      </section>
-      <section class="panel">
-        <div class="st-title"><h2>חנות ורכישות</h2></div>
-        <div class="st-tiles three" id="shopTiles"></div>
-        <div id="shopItems"></div>
-        <p class="muted">"שווי הרכישות" הוא סכום המחירים של מה שנקנה בתוך המשחק, לפני העמלה של החנות. הוא לא כולל הכנסה מפרסומות (היא מופיעה ב-AdMob). רכישת ניסיון של בודק מהחנות נראית כאן כמו רכישה רגילה, ולכן הסכום שקובע הוא זה שמופיע ב-App Store Connect וב-Google Play.</p>
-      </section>
-    </div>
 
     <section class="panel" id="errPanel">
       <div class="st-title"><h2>תקלות שהמשחק דיווח</h2></div>
@@ -181,7 +188,7 @@ const LANGS = { he: "עברית", en: "אנגלית", "?": "לא ידוע" };
 const DEVICES = { phone: "טלפון", tablet: "טאבלט", "?": "לא ידוע" };
 
 let pass = sessionStorage.getItem(SAVED) || localStorage.getItem(SAVED) || "";
-let view = { days: 14, plat: "", country: "", all: false, metric: "new" };
+let view = { days: 14, from: "", to: "", plat: "", country: "", all: false, metric: "new" };
 try { Object.assign(view, JSON.parse(localStorage.getItem(PREFS) || "{}")); } catch { /* a fresh view */ }
 let data = null, busy = false;
 
@@ -301,7 +308,7 @@ function legend(box, series) {
 /* ---------- painting ---------- */
 function paint() {
   const d = data, t = d.totals, n = d.days_n;
-  $("sub").textContent = `${n === 1 ? "היום" : `${dayShort(d.from)} עד ${dayShort(d.to)}`} · עודכן ${new Date(d.at).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}${!view.all && t.tests_hidden ? ` · ${nf(t.tests_hidden)} עותקי בדיקה לא נספרים` : ""}`;
+  $("sub").textContent = `${view.days === 1 ? "היום" : view.days === -1 ? `אתמול, ${dayShort(d.from)}` : n === 1 ? dayShort(d.from) : `${dayShort(d.from)} עד ${dayShort(d.to)}`} · עודכן ${new Date(d.at).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}${!view.all && t.tests_hidden ? ` · ${nf(t.tests_hidden)} עותקי בדיקה לא נספרים` : ""}`;
   $("liveN").textContent = nf(d.now.online);
   $("live").classList.toggle("on", d.now.online > 0);
 
@@ -479,7 +486,9 @@ async function load() {
   busy = true;
   $("refresh").disabled = true;
   const r = SAMPLE ? await fetch("stats-sample.json").then((x) => x.json()).catch(() => null)
-    : await rpc("ga_stats", { p_pass: pass, p_days: view.days, p_plat: view.plat || null, p_country: view.country || null, p_all: view.all });
+    : view.days < 0
+      ? await rpc("ga_stats_range", { p_pass: pass, p_from: span()[0], p_to: span()[1], p_plat: view.plat || null, p_country: view.country || null, p_all: view.all })
+      : await rpc("ga_stats", { p_pass: pass, p_days: view.days, p_plat: view.plat || null, p_country: view.country || null, p_all: view.all });
   busy = false;
   $("refresh").disabled = false;
   if (!r || !r.ok) { if (data && !r) return; logout(r ? WHY[r.why] : WHY.offline); return; }
@@ -488,8 +497,22 @@ async function load() {
   paint();
 }
 
+/** Today in Israel as yyyy-mm-dd, and a day moved by a number of days. */
+const israelDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date());
+const addDays = (d, k) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + k); return x.toISOString().slice(0, 10); };
+/** The first and last day for "yesterday" (-1) and for a range the owner chose (-2). */
+function span() {
+  const today = israelDay();
+  if (view.days === -1) { const y = addDays(today, -1); return [y, y]; }
+  let a = view.from || addDays(today, -6), b = view.to || today;
+  if (a > b) [a, b] = [b, a];
+  return [a, b];
+}
+
 function sync() {
   for (const b of $("range").children) b.classList.toggle("on", Number(b.dataset.d) === view.days);
+  $("dates").hidden = view.days !== -2;
+  if (view.days === -2) { const [a, b] = span(); $("dFrom").value = a; $("dTo").value = b; $("dFrom").max = $("dTo").max = israelDay(); }
   $("plat").value = view.plat; $("all").checked = view.all;
   localStorage.setItem(PREFS, JSON.stringify(view));
 }
@@ -498,6 +521,8 @@ $("metric").onclick = (e) => { const b = e.target.closest("button"); if (!b) ret
 $("plat").onchange = () => { view.plat = $("plat").value; sync(); load(); };
 $("country").onchange = () => { view.country = $("country").value; sync(); load(); };
 $("all").onchange = () => { view.all = $("all").checked; sync(); load(); };
+$("dFrom").onchange = () => { view.from = $("dFrom").value; sync(); load(); };
+$("dTo").onchange = () => { view.to = $("dTo").value; sync(); load(); };
 $("refresh").onclick = load;
 let resizeT = 0;
 window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (data) paint(); }, 150); });
