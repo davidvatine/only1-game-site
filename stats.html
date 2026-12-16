@@ -154,7 +154,8 @@
     </section>
 
     <section class="panel">
-      <div class="st-title"><h2>טלפונים אחרונים</h2><span class="muted">בלי שמות ובלי פרטים מזהים. "בדיקה" מוציא טלפון מהמספרים (למשל הטלפון שלך).</span></div>
+      <div class="st-title"><h2>טלפונים אחרונים</h2><span class="muted">בלי שמות ובלי פרטים מזהים. "בדיקה" מוציא טלפון מהמספרים (למשל הטלפון שלך). טלפונים של הבודקים של אפל וגוגל מסומנים "בדיקה" לבד: מארה״ב, נפתחו פעם או פעמיים לכמה דקות, ביומיים הראשונים של גרסה חדשה. אם סומן טלפון של שחקן אמיתי, לוחצים שוב על "בדיקה ✓" והוא חוזר למספרים.</span></div>
+      <p class="muted" id="autoNote" hidden></p>
       <div class="st-scroll"><table class="st-table" id="players"></table></div>
     </section>
 
@@ -402,8 +403,8 @@ function paint() {
     tile("ביקשו ולא הייתה פרסומת", nf(a.none), asked ? `${pct(a.none, asked)}% מהבקשות לפרס` : ""),
   );
   $("adNote").textContent = (shown && worth > 0 ? "ההכנסה היא ההערכה של גוגל לכל פרסומת שהוצגה, מגרסה 1.0.2 והלאה. הסכום הסופי לתשלום מופיע ב-AdMob. " : "")
-    + (shown && !(worth > 0) ? "גוגל מסרה למשחק סכום 0 על כל פרסומת. זה קורה כשהחשבון או האפליקציה ב-AdMob עוד לא אושרו (ואז מוצגות פרסומות מוגבלות או פרסומות ניסיון), או כשבהגדרות AdMob כבוי \"הכנסה ברמת חשיפה\" (Impression-level ad revenue). פרסומות שנצפו בטלפון שלך לא מכניסות כסף בכל מקרה. " : "")
-    + "המספרים של \"פרס\" ו\"בין שלבים\" כוללים את כל הגרסאות, וההכנסה נספרת רק מגרסה 1.0.2. " + (a.none > 0 ? "\"לא הייתה פרסומת\" קורה כשגוגל לא שולחת פרסומת. כל עוד המשחק מחכה לאישור של גוגל פרסומות, זה צפוי." : "");
+    + (shown && !(worth > 0) ? "גוגל מסרה למשחק סכום 0 על כל פרסומת, כי עד 16.12 ההגדרה \"הכנסות מפרסום ברמת החשיפה\" ב-AdMob הייתה כבויה. היא הודלקה, ופרסומות מעכשיו יגיעו עם סכום. ההכנסה האמיתית עד אז מופיעה ב-AdMob. " : "")
+    + "המספרים של \"פרס\" ו\"בין שלבים\" כוללים את כל הגרסאות, וההכנסה נספרת רק מגרסה 1.0.2. " + (a.none > 0 ? "\"לא הייתה פרסומת\" קורה כשגוגל לא שולחת פרסומת, וזה נפוץ במשחק חדש עם מעט שחקנים." : "");
 
   // Shop.
   const s = d.shop, income = s.items.reduce((sum, x) => sum + x.done * ((PRODUCTS[x.nth] || [0, 0])[1]), 0);
@@ -419,16 +420,27 @@ function paint() {
   $("errors").replaceChildren(...d.errors.map((e) => { const row = el("div", "st-err"); row.append(el("code", "", e.s), el("span", "muted", `${nf(e.n)} פעמים · ${PLAT[e.plat] || ""} ${version(e.build)} · ${when(e.last)}`)); return row; }));
 
   // Phones.
+  if (!SAMPLE && markReviewers(d.players)) return;
   table($("players"), ["נראה לאחרונה", "התחיל", "חנות", "גרסה", "מדינה", "מערכת", "שפה", "שלב", "נסיעות", "כניסות", ""],
     d.players.map((p) => {
       const b = el("button", `soft-btn mini${p.test ? " on" : ""}`, p.test ? "בדיקה ✓" : "בדיקה");
       b.type = "button";
       b.title = p.test ? "הטלפון הזה לא נספר. לחיצה מחזירה אותו למספרים." : "להוציא את הטלפון הזה מהמספרים";
-      b.onclick = async () => { b.disabled = true; const r = await rpc("ga_player_test", { p_pass: pass, p_id: p.id, p_test: !p.test }); if (r && r.ok) load(); else { b.disabled = false; fail(r); } };
+      b.onclick = async () => {
+        b.disabled = true;
+        const r = await rpc("ga_player_test", { p_pass: pass, p_id: p.id, p_test: !p.test });
+        if (!(r && r.ok)) { b.disabled = false; fail(r); return; }
+        const k = kept().filter((x) => x !== p.id);
+        if (p.test) k.push(p.id);
+        localStorage.setItem(KEPT, JSON.stringify(k.slice(-200)));
+        load();
+      };
       return [when(p.seen), when(p.made), { text: PLAT[p.plat] || "", dot: C[p.plat] }, version(p.build), p.country ? countryName(p.country) : "", p.os || "", LANGS[p.lang] || p.lang || "", p.level ? String(p.level) : "", nf(p.rides), nf(p.opens), { node: b }];
     }), "עוד אין שחקנים");
 
   paintRates(d.countries || []);
+  $("autoNote").hidden = !autoMarked;
+  $("autoNote").textContent = autoMarked ? `סומנו עכשיו לבד כבדיקה: ${nf(autoMarked)} טלפונים שנראים כמו הבודקים של החנויות.` : "";
 
   // The list of countries for the filter.
   const sel = $("country"), keep = view.country;
@@ -497,6 +509,41 @@ function heat(box, hours) {
   box.append(grid);
   if (!hours.length) box.append(el("p", "muted", "עוד אין נתונים בתקופה"));
 }
+
+/* ---------- the stores' own reviewers ---------- */
+// Apple and Google check every new version on their own phones before it goes out, and those phones
+// open the game like a new player. They look alike: from the US (or from before countries were
+// recorded), opened once or twice, for a few minutes, five levels at most, within two days of the first phone that had that build.
+// Such a phone is marked "test" by itself. The owner can unmark it, and then it is left alone.
+const KEPT = "only1_stats_kept";
+const kept = () => { try { return JSON.parse(localStorage.getItem(KEPT) || "[]"); } catch { return []; } };
+function looksLikeReviewer(p, firstOfBuild) {
+  if (p.test || !p.build || tried.has(p.id) || kept().includes(p.id)) return false;
+  if (p.country && p.country !== "US") return false;
+  const made = new Date(p.made).getTime(), seen = new Date(p.seen).getTime();
+  return (p.opens || 0) <= 2 && (p.level || 0) <= 5 && seen - made < 30 * 60000 && made - firstOfBuild[`${p.plat}${p.build}`] < 48 * 3600000;
+}
+let marking = false;
+const tried = new Set();
+/** Marks them and loads again. True when it started, so the page waits for the new numbers. */
+function markReviewers(players) {
+  if (marking) return false;
+  const firstOfBuild = {};
+  for (const p of players) { const k = `${p.plat}${p.build}`, t = new Date(p.made).getTime(); if (!(firstOfBuild[k] <= t)) firstOfBuild[k] = t; }
+  const them = players.filter((p) => looksLikeReviewer(p, firstOfBuild));
+  if (!them.length) return false;
+  marking = true;
+  them.forEach((p) => tried.add(p.id));
+  (async () => {
+    let ok = 0;
+    for (const p of them) { const r = await rpc("ga_player_test", { p_pass: pass, p_id: p.id, p_test: true }); if (r && r.ok) ok++; }
+    autoMarked += ok;
+    marking = false;
+    if (ok) load(); else paint();
+  })();
+  return true;
+}
+let autoMarked = 0;
 
 /* ---------- the stars in the stores ---------- */
 // Apple tells anyone the stars of an app, one country at a time, through its public lookup.
