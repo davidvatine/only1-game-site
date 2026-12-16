@@ -64,6 +64,12 @@
 
     <div class="st-tiles" id="tiles"></div>
 
+    <section class="panel">
+      <div class="st-title"><h2>דירוגים וביקורות בחנויות</h2><span class="muted">הכוכבים כפי שהחנות מציגה אותם, לכל מדינה בנפרד. אפל מעדכנת אותם באיחור של עד יום.</span></div>
+      <div class="st-tiles three" id="rateTiles"></div>
+      <p class="muted" id="rateNote"></p>
+    </section>
+
     <div class="st-two">
       <section class="panel">
         <div class="st-title"><h2>פרסומות</h2></div>
@@ -154,6 +160,14 @@
 
     <section class="panel">
       <div class="st-title"><h2>המספרים של החנויות עצמן</h2><span class="muted">הורדות רשמיות, דירוגים, ביקורות והכנסות. מתעדכנים שם באיחור של יום עד יומיים.</span></div>
+      <h3>למה ההורדות בחנות לא שוות ל"שחקנים חדשים" כאן</h3>
+      <ul class="muted st-why">
+        <li>כאן נספר טלפון רק כשהמשחק נפתח בו. מי שהוריד ועוד לא פתח, נספר בחנות ולא כאן.</li>
+        <li>החנות סופרת הורדה ראשונה לכל חשבון. מי שמחק והתקין שוב, או התקין על טלפון נוסף, נספר כאן כטלפון חדש.</li>
+        <li>עותקי בדיקה (הטלפון שלך, TestFlight, הרובוטים של החנויות) לא נספרים כאן, וחלקם לא נספרים גם בחנות.</li>
+        <li>אפל וגוגל סופרות לפי שעון ארה״ב ומתעדכנות באיחור של יום עד יומיים. כאן הכול לפי שעון ישראל ומיד.</li>
+        <li>אפל מראה חלק מהמספרים (כמו "מכשירים פעילים") רק ממי שהסכים לשתף נתונים עם מפתחים, ולכן הם נמוכים יותר.</li>
+      </ul>
       <div class="acts">
         <a class="soft-btn" href="https://appstoreconnect.apple.com/analytics" target="_blank" rel="noopener">App Store Connect</a>
         <a class="soft-btn" href="https://play.google.com/console" target="_blank" rel="noopener">Google Play Console</a>
@@ -314,7 +328,7 @@ function paint() {
 
   const prev = (v) => (n < 400 && view.days !== 0 ? `ב-${n === 1 ? "יום" : `${n} הימים`} שלפני: ${nf(v)}` : "");
   $("tiles").replaceChildren(
-    tile("שחקנים חדשים", nf(t.new), prev(t.new_prev), "טלפונים שפתחו את המשחק בפעם הראשונה בתקופה"),
+    tile("שחקנים חדשים", nf(t.new), prev(t.new_prev) || "טלפונים שפתחו את המשחק, לא הורדות", "טלפונים שפתחו את המשחק בפעם הראשונה בתקופה. זה לא אותו מספר כמו ההורדות בחנות: ההסבר בתחתית העמוד"),
     tile("שחקנים פעילים", nf(t.active), prev(t.active_prev), "טלפונים שהמשחק נפתח בהם לפחות פעם אחת בתקופה"),
     tile("כניסות למשחק", nf(t.sessions), t.active ? `${(t.sessions / t.active).toFixed(1)} לשחקן` : "", "כמה פעמים המשחק נפתח"),
     tile("נסיעות", nf(t.rides), t.riders ? `${(t.rides / t.riders).toFixed(1)} לשחקן שנסע` : "", "כמה נסיעות התחילו"),
@@ -378,14 +392,18 @@ function paint() {
   const sum = (v) => (v > 0 && v < 1 ? v.toFixed(3) : v.toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const sums = Object.keys(byMoney).map((m) => `${MONEY[m] || ""}${sum(byMoney[m])}${MONEY[m] ? "" : " במטבע אחר"}`);
   const shown = paid.reduce((n, x) => n + x.n, 0), prize = paid.filter((x) => x.kind === 0).reduce((n, x) => n + x.n, 0);
+  const worth = Object.values(byMoney).reduce((v, x) => v + x, 0);
   $("adTiles").replaceChildren(
-    shown ? tile("הכנסה מפרסומות", sums.join(" + "), `${nf(shown)} פרסומות שגוגל שילמה עליהן · ${nf(prize)} פרס, ${nf(shown - prize)} בין שלבים`, "הסכום שגוגל מסרה למשחק על כל פרסומת שהוצגה. זו ההערכה שלה, כמו ב-AdMob")
+    shown && worth > 0 ? tile("הכנסה מפרסומות", sums.join(" + "), `על ${nf(shown)} פרסומות · ${nf(prize)} פרס, ${nf(shown - prize)} בין שלבים`, "הסכום שגוגל מסרה למשחק על כל פרסומת שהוצגה. זו ההערכה שלה, כמו ב-AdMob")
+      : shown ? words(tile("הכנסה מפרסומות", "גוגל עוד לא משלמת", `על ${nf(shown)} פרסומות גוגל מסרה ₪0. ההסבר למטה.`, "גוגל מסרה למשחק סכום 0 על כל הפרסומות שהוצגו"))
       : words(tile("הכנסה מפרסומות", "עוד אין", "נספר מגרסה 1.0.2 והלאה")),
     tile("פרסומות בשביל פרס", nf(a.done), a.skip ? `נסגרו באמצע: ${nf(a.skip)}` : "נצפו עד הסוף"),
     tile("פרסומות בין שלבים", nf(a.inter), `שחקנים שראו פרסומת: ${nf(a.watchers)}`),
     tile("ביקשו ולא הייתה פרסומת", nf(a.none), asked ? `${pct(a.none, asked)}% מהבקשות לפרס` : ""),
   );
-  $("adNote").textContent = (shown ? "ההכנסה היא ההערכה של גוגל לכל פרסומת שהוצגה, מגרסה 1.0.2 והלאה. הסכום הסופי לתשלום מופיע ב-AdMob. " : "") + (a.none > 0 ? "\"לא הייתה פרסומת\" קורה כשגוגל לא שולחת פרסומת. כל עוד המשחק מחכה לאישור של גוגל פרסומות, זה צפוי." : "");
+  $("adNote").textContent = (shown && worth > 0 ? "ההכנסה היא ההערכה של גוגל לכל פרסומת שהוצגה, מגרסה 1.0.2 והלאה. הסכום הסופי לתשלום מופיע ב-AdMob. " : "")
+    + (shown && !(worth > 0) ? "גוגל מסרה למשחק סכום 0 על כל פרסומת. זה קורה כשהחשבון או האפליקציה ב-AdMob עוד לא אושרו (ואז מוצגות פרסומות מוגבלות או פרסומות ניסיון), או כשבהגדרות AdMob כבוי \"הכנסה ברמת חשיפה\" (Impression-level ad revenue). פרסומות שנצפו בטלפון שלך לא מכניסות כסף בכל מקרה. " : "")
+    + "המספרים של \"פרס\" ו\"בין שלבים\" כוללים את כל הגרסאות, וההכנסה נספרת רק מגרסה 1.0.2. " + (a.none > 0 ? "\"לא הייתה פרסומת\" קורה כשגוגל לא שולחת פרסומת. כל עוד המשחק מחכה לאישור של גוגל פרסומות, זה צפוי." : "");
 
   // Shop.
   const s = d.shop, income = s.items.reduce((sum, x) => sum + x.done * ((PRODUCTS[x.nth] || [0, 0])[1]), 0);
@@ -409,6 +427,8 @@ function paint() {
       b.onclick = async () => { b.disabled = true; const r = await rpc("ga_player_test", { p_pass: pass, p_id: p.id, p_test: !p.test }); if (r && r.ok) load(); else { b.disabled = false; fail(r); } };
       return [when(p.seen), when(p.made), { text: PLAT[p.plat] || "", dot: C[p.plat] }, version(p.build), p.country ? countryName(p.country) : "", p.os || "", LANGS[p.lang] || p.lang || "", p.level ? String(p.level) : "", nf(p.rides), nf(p.opens), { node: b }];
     }), "עוד אין שחקנים");
+
+  paintRates(d.countries || []);
 
   // The list of countries for the filter.
   const sel = $("country"), keep = view.country;
@@ -476,6 +496,45 @@ function heat(box, hours) {
   }
   box.append(grid);
   if (!hours.length) box.append(el("p", "muted", "עוד אין נתונים בתקופה"));
+}
+
+/* ---------- the stars in the stores ---------- */
+// Apple tells anyone the stars of an app, one country at a time, through its public lookup.
+// It answers as a script (JSONP), so the browser asks Apple directly and no server is needed.
+const APPLE_ID = "6844021054";
+const rates = {};
+function appleRate(cc) {
+  if (rates[cc]) return rates[cc];
+  rates[cc] = new Promise((done) => {
+    const cb = `appleRate_${cc}_${Date.now()}`, s = document.createElement("script");
+    const end = (v) => { delete window[cb]; s.remove(); done(v); };
+    window[cb] = (r) => { const a = r && r.results && r.results[0]; end(a ? { stars: a.averageUserRating || 0, n: a.userRatingCount || 0, now: a.averageUserRatingForCurrentVersion || 0, nNow: a.userRatingCountForCurrentVersion || 0 } : { n: 0, stars: 0, none: true }); };
+    s.onerror = () => end(null);
+    setTimeout(() => window[cb] && end(null), 8000);
+    s.src = `https://itunes.apple.com/lookup?id=${APPLE_ID}&country=${cc.toLowerCase()}&callback=${cb}`;
+    document.head.append(s);
+  });
+  return rates[cc];
+}
+const starText = (v) => `${v.toFixed(1)} ★`;
+async function paintRates(countries) {
+  // Israel first, then the countries that players come from.
+  const list = ["IL", ...countries.filter((c) => /^[A-Z]{2}$/.test(c) && c !== "IL")].slice(0, 8);
+  const got = await Promise.all(list.map((c) => appleRate(c).then((r) => [c, r])));
+  const ok = got.filter(([, r]) => r), withStars = ok.filter(([, r]) => r.n > 0);
+  const n = withStars.reduce((a, [, r]) => a + r.n, 0), avg = n ? withStars.reduce((a, [, r]) => a + r.stars * r.n, 0) / n : 0;
+  const link = (href, text) => { const a = el("a", "soft-btn mini", text); a.href = href; a.target = "_blank"; a.rel = "noopener"; return a; };
+  const tiles = [
+    !ok.length ? words(tile("App Store", "לא נטען", "אפל לא ענתה כרגע. אפשר לרענן."))
+      : n ? tile("App Store · כל המדינות", starText(avg), `${nf(n)} דירוגים`, "ממוצע הכוכבים בכל המדינות שנבדקו, לפי מספר הדירוגים בכל מדינה")
+      : words(tile("App Store", "עוד אין דירוגים", "אפל מציגה כוכבים רק אחרי כמה דירוגים")),
+    ...withStars.map(([c, r]) => tile(`App Store · ${countryName(c)}`, starText(r.stars), `${nf(r.n)} דירוגים${r.nNow && r.nNow !== r.n ? ` · בגרסה הנוכחית: ${r.nNow}` : ""}`)),
+  ];
+  const g = words(tile("Google Play", "רק ב-Play Console", "גוגל לא מוסרת את הכוכבים לדף חיצוני"));
+  g.append(link("https://play.google.com/console", "לדירוגים ב-Play Console"));
+  tiles.push(g);
+  $("rateTiles").replaceChildren(...tiles);
+  $("rateNote").textContent = `נבדקו ב-App Store: ${list.map(countryName).join(", ")}. מספר הדירוגים כולל גם מי שנתן כוכבים בלי לכתוב ביקורת. את הביקורות הכתובות עצמן קוראים ב-App Store Connect וב-Play Console.`;
 }
 
 /* ---------- loading, filters, login ---------- */
